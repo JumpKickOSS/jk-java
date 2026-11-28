@@ -146,6 +146,19 @@ class NativeImagePlansTest {
     }
 
     @Test
+    void the_missing_line_names_the_staging_area_only_when_it_was_searched() {
+        Path target = tmp.resolve("target");
+        List<String> platforms = List.of("linux/amd64", "linux/arm64");
+
+        assertThat(NativeImagePlans.missing(platforms, target, false))
+                .isEqualTo("[image] linux/amd64, linux/arm64: no native executable in target/");
+        assertThat(NativeImagePlans.missing(platforms, target, true))
+                .isEqualTo("[image] linux/amd64, linux/arm64: no native executable in target/ or staged")
+                .hasSizeLessThanOrEqualTo(78);
+        assertThat(NONE.searched()).as("jk image never searches a staging area").isFalse();
+    }
+
+    @Test
     void only_a_final_run_of_the_release_lane_reads_the_staging_area() {
         assertThat(NativeImagePlans.staging(tmp, publish(true, false, PublishLane.RELEASE, PublishLane.IMAGE)))
                 .as("a stage run")

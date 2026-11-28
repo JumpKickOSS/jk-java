@@ -56,7 +56,7 @@ class ImageLaneTest {
     void an_image_lane_alone_with_nothing_to_push_is_refused_and_beside_other_lanes_is_not() throws Exception {
         Map<Path, JkBuild> units = Map.of(tmp.resolve("lib"), manifest("lib", ""));
         assertThat(ImageLane.refusals(request(List.of(PublishLane.IMAGE)), units, d -> true))
-                .containsExactly("[image] registry: no module has a main class, Dockerfile or node server");
+                .containsExactly("[image] registry: no module with a main class, Dockerfile, node or native");
         assertThat(ImageLane.refusals(request(List.of(PublishLane.LIBRARY, PublishLane.IMAGE)), units, d -> true))
                 .isEmpty();
         Map<Path, JkBuild> app = Map.of(tmp.resolve("app"), manifest("app", "[application]\nmain = \"ex.App\"\n"));
