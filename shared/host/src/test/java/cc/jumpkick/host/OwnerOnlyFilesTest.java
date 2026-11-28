@@ -19,6 +19,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -111,12 +112,11 @@ class OwnerOnlyFilesTest {
     @EnabledOnOs(OS.WINDOWS)
     void an_existing_acl_of_the_user_system_and_administrators_is_left_alone(@TempDir Path tmp) throws IOException {
         Path dir = Files.createDirectories(tmp.resolve("home"));
-        String root = System.getenv("SystemRoot");
         AclFileAttributeView view = Files.getFileAttributeView(dir, AclFileAttributeView.class);
         view.setAcl(List.of(
                 fullControl(me()),
-                fullControl(Files.getOwner(Path.of(root).getRoot().resolve("ProgramData"))),
-                fullControl(Files.getOwner(Path.of(root, "System32", "drivers", "etc", "hosts")))));
+                fullControl(byName("NT AUTHORITY\\SYSTEM")),
+                fullControl(byName("BUILTIN\\Administrators"))));
         Path file = Files.writeString(dir.resolve("config.toml"), "x");
         List<AclEntry> dirAcl = view.getAcl();
         List<AclEntry> fileAcl =
@@ -130,18 +130,14 @@ class OwnerOnlyFilesTest {
                 .isEqualTo(fileAcl);
     }
 
-    /** On this machine SYSTEM owns {@code ProgramData} and Administrators owns {@code hosts}. */
+    /** Checked against the two looked up by their English names, which only this test may rely on. */
     @Test
     @EnabledOnOs(OS.WINDOWS)
     void system_and_administrators_are_recognised_on_this_host() throws IOException {
-        String root = System.getenv("SystemRoot");
-
         OwnerOnlyAcl.WellKnown known = OwnerOnlyAcl.WellKnown.onThisHost();
 
-        assertThat(known.system())
-                .isEqualTo(Files.getOwner(Path.of(root).getRoot().resolve("ProgramData")));
-        assertThat(known.administrators())
-                .isEqualTo(Files.getOwner(Path.of(root, "System32", "drivers", "etc", "hosts")));
+        assertThat(known.system()).isEqualTo(byName("NT AUTHORITY\\SYSTEM"));
+        assertThat(known.administrators()).isEqualTo(byName("BUILTIN\\Administrators"));
     }
 
     @Test
@@ -278,6 +274,16 @@ class OwnerOnlyFilesTest {
                 .setPermissions(EnumSet.allOf(AclEntryPermission.class))
                 .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT)
                 .build();
+    }
+
+    /** The principal Windows names {@code name}; the test is skipped where the names are localised. */
+    private static UserPrincipal byName(String name) {
+        try {
+            return FileSystems.getDefault().getUserPrincipalLookupService().lookupPrincipalByName(name);
+        } catch (IOException localised) {
+            Assumptions.abort(name + " does not resolve on this host");
+            throw new AssertionError(localised);
+        }
     }
 
     private static UserPrincipal me() throws IOException {
