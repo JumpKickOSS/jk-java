@@ -303,7 +303,9 @@ stopped half way finishes on the next try, and a file there with other bytes sto
 to raise the version.
 
 **Bucket layout.** A release is `{prefix}{version}/`: every file above, each written only if the key
-is absent. The release is published when `{prefix}latest.json`
+is absent, with a `<file>.sha256` beside each uploaded file in `sha256sum`'s format; a final run
+that fetches a staged file, such as another platform's executable for a native image, refuses
+bytes that differ from it. The release is published when `{prefix}latest.json`
 (`{"version":"1.4.7","index":"1.4.7/index.json"}`) names it; the final run writes it by
 compare-and-swap and never moves it back to an older version. A stage run's files sit under the
 same `{version}/` and stay unannounced until then.

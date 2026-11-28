@@ -5,6 +5,7 @@ import static cc.jumpkick.cli.testing.JkRun.run;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import cc.jumpkick.host.Hashing;
 import cc.jumpkick.lock.Lockfile;
 import cc.jumpkick.lock.LockfileWriter;
 import cc.jumpkick.lock.NodePin;
@@ -203,6 +204,9 @@ class ImageRegistryE2eTest {
         Map<String, byte[]> objects = new ConcurrentHashMap<>();
         String staged = "#!/bin/sh\necho " + linux + "\n";
         objects.put("/releases/cli/1.0.0/hello-1.0.0-" + linux, staged.getBytes(StandardCharsets.UTF_8));
+        objects.put(
+                "/releases/cli/1.0.0/hello-1.0.0-" + linux + ".sha256",
+                (Hashing.sha256Hex(staged) + "  hello-1.0.0-" + linux + "\n").getBytes(StandardCharsets.UTF_8));
         objects.put("/releases/cli/1.0.0/hello-1.0.0-windows-x86_64.exe", "MZ".getBytes(StandardCharsets.UTF_8));
         HttpServer bucket = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         bucket.createContext("/", exchange -> bucket(exchange, objects));
