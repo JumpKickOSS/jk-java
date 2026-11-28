@@ -16,7 +16,6 @@ import cc.jumpkick.runtime.base.FakeReleaseBucket;
 import cc.jumpkick.runtime.base.ReleaseBucket;
 import cc.jumpkick.wire.runtime.PublishLane;
 import cc.jumpkick.wire.runtime.TailArgs;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -126,7 +125,7 @@ class NativeImagePlansTest {
         Path host = write(layout.nativeBinary());
         try (FakeReleaseBucket fake = new FakeReleaseBucket()) {
             ReleaseBucket store = fake.bucket("cli/", "1.0.0");
-            store.put("hello-1.0.0-linux-aarch64", "arm ELF".getBytes(StandardCharsets.UTF_8));
+            store.put("hello-1.0.0-linux-aarch64", Files.writeString(tmp.resolve("arm"), "arm ELF"));
             List<String> asked = new CopyOnWriteArrayList<>();
             NativeImagePlans.Staging staging = (name, file) -> {
                 asked.add(name);

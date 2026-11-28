@@ -19,10 +19,12 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -31,6 +33,9 @@ import java.util.Optional;
  * left alone, so a run that stopped halfway resumes; other bytes stop the run.
  */
 public final class ReleaseBucket implements ReleaseStore {
+
+    /** The suffix of the file that holds another file's SHA-256 beside it. */
+    static final String SHA_SUFFIX = ".sha256";
 
     private static final int LATEST_ATTEMPTS = 5;
 
@@ -84,19 +89,27 @@ public final class ReleaseBucket implements ReleaseStore {
         return uri(name).toString();
     }
 
+    /**
+     * Upload {@code file} as {@code name}, then {@code name.sha256} beside it in {@code sha256sum}'s
+     * format: a bucket lists no digest of its own, and a later run's {@link #fetch} checks against it.
+     */
     @Override
     public Put put(String name, Path file) throws IOException, InterruptedException {
         URI uri = uri(name);
+        Put put;
         int status = store.putFile(uri, file, ReleaseStore.contentType(name), RepoCredential.ANONYMOUS);
         if (status >= 200 && status < 300) {
             SessionContext.current().io().remoteUp(Files.size(file));
-            return Put.UPLOADED;
+            put = Put.UPLOADED;
+        } else {
+            requireCreated(uri, status);
+            try (InputStream local = Files.newInputStream(file)) {
+                requireSameBytes(uri, local);
+            }
+            put = Put.EXISTING;
         }
-        requireCreated(uri, status);
-        try (InputStream local = Files.newInputStream(file)) {
-            requireSameBytes(uri, local);
-        }
-        return Put.EXISTING;
+        put(name + SHA_SUFFIX, (Hashing.sha256Hex(file) + "  " + name + "\n").getBytes(StandardCharsets.UTF_8));
+        return put;
     }
 
     @Override
@@ -137,12 +150,22 @@ public final class ReleaseBucket implements ReleaseStore {
         return Optional.of(new Held(size, Hashing.hex(digest.digest())));
     }
 
-    /** The object read once into {@code file}: a bucket lists no digest beside it. */
+    /** The object read once into {@code file}, checked against the {@code name.sha256} {@link #put} wrote. */
     @Override
     public Optional<Held> fetch(String name, Path file) throws IOException, InterruptedException {
+        Optional<InputStream> sums = store.fetchStream(uri(name + SHA_SUFFIX), RepoCredential.ANONYMOUS);
+        if (sums.isEmpty()) {
+            if (!present(name)) return Optional.empty();
+            throw new IOException(name + " was staged without its " + SHA_SUFFIX + "; stage it again");
+        }
+        String line;
+        try (InputStream in = sums.get()) {
+            line = new String(in.readNBytes(256), StandardCharsets.UTF_8).strip();
+        }
+        String sha256 = line.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
         Optional<InputStream> body = store.fetchStream(uri(name), RepoCredential.ANONYMOUS);
         if (body.isEmpty()) return Optional.empty();
-        return Optional.of(ReleaseForge.save(body.get(), file, -1, null, name));
+        return Optional.of(ReleaseForge.save(body.get(), file, -1, sha256, name));
     }
 
     /** A bucket needs nothing before its first file. */

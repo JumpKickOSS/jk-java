@@ -76,13 +76,39 @@ class ReleaseBucketTest {
     @Test
     void a_staged_file_downloads_into_place_and_an_absent_one_writes_nothing() throws Exception {
         ReleaseBucket bucket = fake.bucket("app/", "1.0");
-        bucket.put("app-1.0-linux-aarch64", "arm ELF".getBytes(StandardCharsets.UTF_8));
+        Path exe = Files.writeString(tmp.resolve("exe"), "arm ELF");
+        bucket.put("app-1.0-linux-aarch64", exe);
         Path file = tmp.resolve("target/staged/app-1.0-linux-aarch64");
 
+        assertThat(fake.text("app/1.0/app-1.0-linux-aarch64.sha256"))
+                .isEqualTo(Hashing.sha256Hex("arm ELF") + "  app-1.0-linux-aarch64\n");
         assertThat(bucket.fetch("app-1.0-linux-aarch64", file))
                 .contains(new ReleaseStore.Held(7, Hashing.sha256Hex("arm ELF")));
         assertThat(file).hasContent("arm ELF");
         assertThat(bucket.fetch("app-1.0-linux-s390x", tmp.resolve("absent"))).isEmpty();
         assertThat(tmp.resolve("absent")).doesNotExist();
+    }
+
+    @Test
+    void a_staged_file_whose_bytes_changed_after_staging_is_refused() throws Exception {
+        ReleaseBucket bucket = fake.bucket("app/", "1.0");
+        bucket.put("app-1.0-linux-aarch64", Files.writeString(tmp.resolve("exe"), "arm ELF"));
+        fake.putText("app/1.0/app-1.0-linux-aarch64", "arm EL");
+        Path file = tmp.resolve("target/staged/app-1.0-linux-aarch64");
+
+        assertThatThrownBy(() -> bucket.fetch("app-1.0-linux-aarch64", file))
+                .isInstanceOf(IOException.class)
+                .hasMessage("app-1.0-linux-aarch64 downloaded with other bytes than the release lists");
+        assertThat(file).doesNotExist();
+    }
+
+    @Test
+    void a_staged_file_without_its_checksum_is_refused() throws Exception {
+        ReleaseBucket bucket = fake.bucket("app/", "1.0");
+        fake.putText("app/1.0/app-1.0-linux-aarch64", "arm ELF");
+
+        assertThatThrownBy(() -> bucket.fetch("app-1.0-linux-aarch64", tmp.resolve("exe")))
+                .isInstanceOf(IOException.class)
+                .hasMessage("app-1.0-linux-aarch64 was staged without its .sha256; stage it again");
     }
 }

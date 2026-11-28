@@ -133,14 +133,17 @@ class ReleaseLanePublishTest {
         String image = "app-1.0.0-" + HOST + (ReleasePlatform.windows(HOST) ? ".zip" : ".tar.gz");
 
         assertThat(run("publish", "-C", dir.toString(), "--stage", "-S")).isEqualTo(0);
-        assertThat(objects.keySet()).containsExactly("/releases/app/1.0.0/" + image);
+        assertThat(objects.keySet())
+                .containsExactlyInAnyOrder("/releases/app/1.0.0/" + image, "/releases/app/1.0.0/" + image + ".sha256");
         assertThat(text("latest.json")).isNull();
 
         assertThat(run("publish", "-C", dir.toString(), "-S")).isEqualTo(0);
         assertThat(objects.keySet())
                 .containsExactlyInAnyOrder(
                         "/releases/app/1.0.0/" + image,
+                        "/releases/app/1.0.0/" + image + ".sha256",
                         "/releases/app/1.0.0/app-1.0.0-all.jar",
+                        "/releases/app/1.0.0/app-1.0.0-all.jar.sha256",
                         "/releases/app/1.0.0/SHA256SUMS",
                         "/releases/app/1.0.0/index.json",
                         "/releases/app/latest.json");
