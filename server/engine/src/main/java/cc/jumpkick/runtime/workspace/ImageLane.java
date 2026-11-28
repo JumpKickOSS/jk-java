@@ -51,7 +51,7 @@ final class ImageLane {
         for (Map.Entry<Path, JkBuild> unit : units.entrySet()) {
             if (selected.test(unit.getKey()) && ImagePlans.images(unit.getValue(), unit.getKey())) return List.of();
         }
-        return List.of("[image] registry: no module has a main class, Dockerfile or node server");
+        return List.of("[image] registry: no module with a main class, Dockerfile, node or native");
     }
 
     /** {@code result} with what the image lane pushed, or failed with the push that stopped it. */

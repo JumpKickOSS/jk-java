@@ -120,6 +120,11 @@ final class NativeImagePlans {
         Staging NONE = (name, file) -> false;
 
         boolean fetch(String name, Path file) throws IOException, InterruptedException;
+
+        /** True once a fetch found a release staging area to look in. */
+        default boolean searched() {
+            return false;
+        }
     }
 
     /**
@@ -140,6 +145,11 @@ final class NativeImagePlans {
                     opened = true;
                 }
                 return store != null && store.fetch(name, file).isPresent();
+            }
+
+            @Override
+            public synchronized boolean searched() {
+                return store != null;
             }
         };
     }
@@ -167,6 +177,12 @@ final class NativeImagePlans {
         int variant = rest.indexOf('/');
         String arch = variant < 0 ? rest : rest.substring(0, variant);
         return ReleasePlatform.os(imagePlatform.substring(0, slash)) + "-" + ReleasePlatform.arch(arch);
+    }
+
+    /** The line a run with no executable for any platform fails with, naming where it looked. */
+    static String missing(List<String> platforms, Path artifactDir, boolean searchedStaging) {
+        return "[image] " + String.join(", ", platforms) + ": no native executable in " + artifactDir.getFileName()
+                + "/" + (searchedStaging ? " or staged" : "");
     }
 
     /**
@@ -404,8 +420,7 @@ final class NativeImagePlans {
                         throw e;
                     }
                     if (found.found().isEmpty()) {
-                        String missing = "[image] no native executable for " + String.join(", ", found.skipped())
-                                + " in " + layout.artifactDir().getFileName() + "/";
+                        String missing = missing(found.skipped(), layout.artifactDir(), staging.searched());
                         ctx.error("image", missing);
                         throw new IllegalStateException(missing);
                     }
