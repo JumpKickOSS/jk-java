@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -51,7 +52,7 @@ class NativeImageTest {
     @Test
     void the_layer_holds_the_executable_at_mode_0755_whatever_its_mode_on_disk(@TempDir Path tmp) throws Exception {
         Path exe = executable(tmp, "hello", "amd64");
-        Files.setPosixFilePermissions(exe, PosixFilePermissions.fromString("rw-r--r--"));
+        chmod(exe, "rw-r--r--");
 
         FileEntriesLayer layer = NativeImage.layer(exe, "/app/hello");
 
@@ -187,8 +188,14 @@ class NativeImageTest {
         Path dir = Files.createDirectories(tmp.resolve("bin-" + arch));
         Path exe = dir.resolve(name);
         Files.writeString(exe, "#!/bin/sh\necho " + arch + "\n");
-        Files.setPosixFilePermissions(exe, PosixFilePermissions.fromString("rwxr-xr-x"));
+        chmod(exe, "rwxr-xr-x");
         return exe;
+    }
+
+    /** Sets POSIX permissions where the file system has them; the layer is 0755 either way. */
+    private static void chmod(Path file, String mode) throws IOException {
+        if (Files.getFileStore(file).supportsFileAttributeView(PosixFileAttributeView.class))
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(mode));
     }
 
     private static String blob(@Nullable String digest) {
