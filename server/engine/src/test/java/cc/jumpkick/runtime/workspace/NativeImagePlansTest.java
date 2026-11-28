@@ -253,8 +253,9 @@ class NativeImagePlansTest {
                 .contains("kind", "native")
                 .contains("executablePath")
                 .contains("/app/hello")
-                .as("the spec is JSON: the tab between platform and file is escaped")
-                .contains("linux/amd64\\t" + tmp.resolve("hello").toAbsolutePath());
+                .as("the spec is JSON: the tab and any backslash in the path are escaped")
+                .contains("linux/amd64\\t"
+                        + tmp.resolve("hello").toAbsolutePath().toString().replace("\\", "\\\\"));
     }
 
     private JkBuild module(String nativeKeys) throws Exception {
